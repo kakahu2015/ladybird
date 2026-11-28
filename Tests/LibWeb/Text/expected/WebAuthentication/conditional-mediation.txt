@@ -1,0 +1,5 @@
+Aborted request rejects with: AbortError
+isConditionalMediationAvailable: true
+Conditional request with a filter for another credential rejects with: NotAllowedError
+Conditional request gives the created credential: true
+User handle: 01020304
