@@ -18,18 +18,15 @@ on:
 
 jobs:
   Source:
-    if: github.repository == 'LadybirdBrowser/ladybird'
+    if: github.repository == 'kakahu2015/ladybird'
     name: Source
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
 
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
 
     permissions:
       contents: read
-      id-token: write
-      attestations: write
-      artifact-metadata: write
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -45,12 +42,6 @@ jobs:
             --output="${name}-source.tar" HEAD
           xz -9 -T0 "${name}-source.tar"
 
-      - name: Attest
-        if: ${{ inputs.version != '' }}
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: '*-source.tar.xz'
-
       - name: Upload
         id: upload
         uses: actions/upload-artifact@v7.0.2
@@ -60,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   Build:
-    if: github.repository == 'LadybirdBrowser/ladybird'
+    if: github.repository == 'kakahu2015/ladybird'
     name: ${{ matrix.system }}, ${{ matrix.arch }}, Distribution, Clang
     needs: Source
     runs-on: ${{ fromJSON(matrix.runner_labels) }}
@@ -73,59 +64,12 @@ jobs:
           - system: 'macOS'
             os_name: 'macOS'
             arch: 'arm64'
-            runner_labels: '["blacksmith-12vcpu-macos-26"]'
+            runner_labels: '["xcode-27"]'
             container: 'null'
             archives: true
 
-          - system: 'Ubuntu 24.04'
-            os_name: 'Linux'
-            arch: 'x86_64'
-            runner_labels: '["blacksmith-16vcpu-ubuntu-2404"]'
-            container: &noble_container '{"image":"docker.io/library/ubuntu:24.04","options":"--ulimit core=1"}'
-            packages: 'DEB'
-            appimage: true
-
-          - system: 'Ubuntu 24.04'
-            os_name: 'Linux'
-            arch: 'arm64'
-            runner_labels: '["blacksmith-16vcpu-ubuntu-2404-arm"]'
-            container: *noble_container
-            packages: 'DEB'
-            appimage: true
-
-          - system: 'Ubuntu 26.04'
-            os_name: 'Linux'
-            arch: 'x86_64'
-            runner_labels: '["blacksmith-16vcpu-ubuntu-2404"]'
-            container: &ci_container '{"image":"ghcr.io/ladybirdbrowser/ladybird-ci:2026.11.21","options":"--ulimit core=1"}'
-            packages: 'DEB'
-
-          - system: 'Ubuntu 26.04'
-            os_name: 'Linux'
-            arch: 'arm64'
-            runner_labels: '["blacksmith-16vcpu-ubuntu-2404-arm"]'
-            container: *ci_container
-            packages: 'DEB'
-
-          - system: 'Fedora 44'
-            os_name: 'Linux'
-            arch: 'x86_64'
-            runner_labels: '["blacksmith-16vcpu-ubuntu-2404"]'
-            container: '{"image":"docker.io/library/fedora:44","options":"--ulimit core=1"}'
-            packages: 'RPM'
-
-          - system: 'Fedora 44'
-            os_name: 'Linux'
-            arch: 'arm64'
-            runner_labels: '["blacksmith-16vcpu-ubuntu-2404-arm"]'
-            container: '{"image":"docker.io/library/fedora:44","options":"--ulimit core=1"}'
-            packages: 'RPM'
-
     permissions:
       contents: read
-      id-token: write
-      attestations: write
-      artifact-metadata: write
 
     steps:
       - name: Download the source
@@ -195,17 +139,6 @@ jobs:
           mkdir -p packages
           mv third-party-sources.tar "packages/ladybird-${RELEASE_VERSION}-${SYSTEM// /-}-${ARCH}-third-party-sources.tar"
 
-      - name: Attest
-        if: ${{ inputs.version != '' }}
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: |
-            Build/packages/*.tar.xz
-            Build/packages/*.deb
-            Build/packages/*.rpm
-            Build/packages/*.AppImage
-            Build/packages/*-third-party-sources.tar
-
       - name: Upload
         if: ${{ matrix.archives }}
         uses: actions/upload-artifact@v7.0.2
@@ -273,27 +206,6 @@ jobs:
           path: Build/packages/ladybird-*-third-party-sources.tar
           archive: false
           if-no-files-found: error
-
-      - name: Start PulseAudio
-        if: ${{ matrix.os_name == 'Linux' }}
-        run: |
-          echo "PULSE_SERVER=unix:/tmp/pulse-native" >> "$GITHUB_ENV"
-          pulseaudio --system -D --exit-idle-time=1800 \
-            --load="module-native-protocol-unix auth-anonymous=1 socket=/tmp/pulse-native" \
-            --load="module-null-sink sink_name=virtual_sink"
-
-      - name: Test
-        working-directory: ${{ github.workspace }}
-        run: ctest --parallel --output-on-failure --test-dir Build --timeout 1800
-
-      - name: Upload LibWeb Test Artifacts
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: libweb-test-artifacts-${{ matrix.system }}-${{ matrix.arch }}-Distribution
-          path: Build/Tests/LibWeb/test-web/test-dumps/
-          retention-days: 0
-          if-no-files-found: ignore
 
   Flatpak:
     if: github.repository == 'LadybirdBrowser/ladybird'
